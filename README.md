@@ -1,9 +1,13 @@
-# MyFinance V2.6 — P0/P1 驗收版
+# MyFinance 2.8 — Privacy & Security Preview
 
-沿用 V2.5 資料模型及 Firebase 權限。六個部署檔：index.html、offline.js、reports.js、sw.js、manifest.json、icon.png。不要把備份資料、捷徑設定檔、登入密碼或服務帳戶金鑰上傳 GitHub。
+極簡藍杏色 PWA，支援本機記帳、Firebase 多人共享、現金流與資產分析、離線快取、搜尋與備份。以 MIT License 授權自有原始碼（第三方依賴仍依其原有授權）。授權文字中的著作權人暫用 MyFinance contributors，發布前請按你的權利歸屬改為 GitHub 暱稱或其他適當名稱。
 
-先在不同網域（不同 origin）以本機範例資料測試。相同 github.io 網域下的不同 repo 不代表 localStorage/IndexedDB 隔離。正式更新前先確認兩台手機待同步為 0 並分別備份每本帳本；建議在兩台裝置都測完後才正式使用。現有 V2.5 Firestore Rules 沿用，未修改；請勿將規則改為公開讀寫。若目前使用的是較舊規則，先比對 firestore.rules；不要盲目覆蓋自訂規則。
+## 安裝
+在自己的 GitHub Pages 上部署 `index.html`, `offline.js`, `reports.js`, `device-lock.js`, `sw.js`, `manifest.json`, `icon.png`，以 HTTPS 開啟。也可以使用本機模式，不需設定 Firebase。每個雲端使用者群組應自行建立 Firebase 專案；本專案不附任何私人的 Firebase 設定、UID 或財務資料。
 
-開啟 GitHub Pages 網址，確認設定顯示 v2.6；若仍是舊版，先保持連線重新載入並完全關閉 Web App，再開啟。不要刪除網站資料或舊 App，尤其有待同步交易時。原 Firebase 專案、帳號、帳本 ID 與捷徑 REST 資料格式均不變。此版本未連線實際專案或部署網站。
+雲端：Firebase Console 啟用 Google 登入，建立 Firestore，將自己的 Web App config 貼入 App 設定（保存在當前瀏覽器，非 GitHub），使用標準 `PROJECT_ID.firebaseapp.com` authDomain，授權自己部署的網域。其他手機貼同一份設定即可共享自己的專案。新使用者先登入取得 UID，由專案管理者建立 `allowedUsers/{UID}` 文件（例如 `enabled: true`，Boolean；**規則只看文件是否存在，不看欄位值**），再發布 `firestore.rules`。既有專案先建立白名單，再換規則。詳細步驟見使用手冊。不得使用他人的 Firebase 專案或資料庫。
 
-詳見「使用手冊.html」及 TEST-REPORT.md。原生捷徑沿用 SHORTCUTS-SETUP.md 的流程（須連線）。
+## 安全界線
+雲端白名單與帳本角色須由 Firestore Rules 強制執行。WebAuthn 為選用、預設關閉的本機畫面鎖，不是登入、多因素雲端驗證或資料加密。此功能未通過真實 iPhone 驗收。啟用前先備份且確認裝置憑證可用。無額外 PIN 或離線密碼。iPhone 捷徑已移除，舊帳號須由專案管理者撤銷。見 SECURITY.md、PRIVACY.md 和 TEST-REPORT.md。
+
+不要把財務備份、登入憑證、UID 或私人設定提交至 GitHub；`.gitignore` 不會移除已提交的歷史，也不會阻擋網站介面手動上傳。Firebase Web config 不是秘密憑證；運行時可見，不能用來取代規則。專案管理者仍可讀取資料，本程式不是端對端加密系統。
