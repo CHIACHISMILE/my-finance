@@ -1,9 +1,9 @@
-# MyFinance 2.9.1 — Navigation & Compact Recording
+# MyFinance 2.9.2 — Daily Experience
 
 極簡藍杏色 PWA，支援本機記帳、Firebase 多人共享、現金流與資產分析、離線快取、搜尋與備份。以 MIT License 授權自有原始碼（第三方依賴仍依其原有授權）。授權文字中的著作權人暫用 MyFinance contributors，發布前請按你的權利歸屬改為 GitHub 暱稱或其他適當名稱。
 
 ## 安裝
-在自己的 GitHub Pages 上部署 `index.html`, `offline.js`, `reports.js`, `goals.js`, `router.js`, `device-lock.js`, `sw.js`, `manifest.json`, `icon.png`，以 HTTPS 開啟。也可以使用本機模式，不需設定 Firebase。每個雲端使用者群組應自行建立 Firebase 專案；本專案不附任何私人的 Firebase 設定、UID 或財務資料。
+在自己的 GitHub Pages 上部署 `index.html`, `offline.js`, `reports.js`, `goals.js`, `router.js`, `period.js`, `recommendations.js`, `device-lock.js`, `sw.js`, `manifest.json`, `icon.png`，以 HTTPS 開啟。也可以使用本機模式，不需設定 Firebase。每個雲端使用者群組應自行建立 Firebase 專案；本專案不附任何私人的 Firebase 設定、UID 或財務資料。
 
 雲端：Firebase Console 啟用 Google 登入，建立 Firestore，將自己的 Web App config 貼入 App 設定（保存在當前瀏覽器，非 GitHub），使用標準 `PROJECT_ID.firebaseapp.com` authDomain，授權自己部署的網域。其他手機貼同一份設定即可共享自己的專案。新使用者先登入取得 UID，由專案管理者建立 `allowedUsers/{UID}` 文件（例如 `enabled: true`，Boolean；**規則只看文件是否存在，不看欄位值**），再發布 `firestore.rules`。既有專案先建立白名單，再換規則。詳細步驟見使用手冊。不得使用他人的 Firebase 專案或資料庫。
 
@@ -29,3 +29,11 @@
 - 一般交易帳戶與日期並排，日期顯示月日及星期（跨年補年份），保留原生日期選擇器；「日期回到今天」放在記帳更多選單，轉帳保留緊湊雙列。小螢幕依可用高度只捲動分類區，不能保證所有裝置都同時顯示 16 個分類。
 - 首頁標示現金流入／流出；月結餘公式不變。資產現金類帳戶摘要統一使用 MFReports.liquid，另列信用卡未償還額（非帳單應繳額）。金額遮蔽同時隱藏圖表比例及前期比較的數值；輸入、匯出與備註仍可能顯示私人資料。
 - 核心同步、目標資料遷移、退款關聯、雲端還原及完整財務引擎重構留待 V3.0 或後續。不宣稱已完成雲端或 iOS 實機驗收。
+
+## V2.9.2（日常記帳精簡版）
+- 由 V2.9.1 升級：備份並確認同步後，替換 index.html、sw.js、manifest.json，新增 period.js、recommendations.js。也可將完整 update ZIP 解壓縮後全部上傳。Firebase Rules 與 V2.9.1 逐位元一致；不需重新設定 UID 或 Firebase。
+- 首頁新啟動預設手機當月，不讀取上次存下來的月份。跨月（含跨年）回到首頁時自動刷新；當月內手動查閱歷史仍保留，補登歷史交易不跳月份。正在編輯時保留草稿。
+- 一般記帳仍只有原來的一頁。分類四欄三排，大圖示；其餘分類就在同一區域向下捲動，沒有更多分類按鈕。極矮視窗或系統鍵盤開啟時可顯示較少。
+- 備註下方原有項目以實際交易次數排序（同名稱不同金額合併），同次數再依最近交易，最多六個。只依目前帳本及雲端本人資料推薦；封存、日期不相容帳戶不列入。點擊帶入最近金額、備註和有效帳戶，保留已手動選擇的付款帳戶（轉帳則帶入配對帳戶）及日期。須按原勾選鍵儲存。長按交易的複製選單已移除，沒有長按退款、連續儲存或獨立快速記帳頁。
+- 搜尋：純數字（無前導零）可精確比對金額，文字仍可比對備註等欄位；進階篩選可切換金額降序。前導零股票代碼仍以文字搜尋。信用卡消費加上尚未現金流出的說明，常見 Firebase 權限及網路錯誤中文化。
+- 保留原有離線同步、資料安全與財務邏輯；這次未做完整 V3.0 重構、搜尋歷史保存、首頁長清單分批載入、跨啟動分析偏好或新目標期限功能。

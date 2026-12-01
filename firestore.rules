@@ -1,0 +1,88 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Administrator creates /allowedUsers/{Firebase Auth UID} in Firebase Console.
+    // Existence is the grant. No client, including an owner, may edit this collection.
+    function signedIn() { return request.auth != null && request.auth.token.firebase.sign_in_provider == 'google.com' && exists(/databases/$(database)/documents/allowedUsers/$(request.auth.uid)); }
+    match /allowedUsers/{uid} { allow get: if request.auth != null && request.auth.token.firebase.sign_in_provider == 'google.com' && request.auth.uid == uid; allow list, write: if false; }
+    function ws(id) { return get(/databases/$(database)/documents/workspaces/$(id)).data; }
+    function owner(w) { return signedIn() && w.owner == request.auth.uid; }
+    function reader(w) { return signedIn() && (owner(w) || w.members.get(request.auth.uid, '') in ['editor','viewer']); }
+    function editor(w) { return signedIn() && (owner(w) || w.members.get(request.auth.uid, '') == 'editor'); }
+    function validWorkspace(d) {
+      return d.keys().hasAll(['name','owner','members','categories','createdAt']) && d.keys().hasOnly(['name','owner','members','categories','createdAt']) && d.name is string && d.name.size() > 0 && d.name.size() <= 60 && d.owner is string && d.members is map && d.members.size() <= 100 && d.categories is map && d.createdAt is int;
+    }
+    function validAccount(d, id) {
+      return d.keys().hasAll(['id','name','type','opening','openDate','createdBy','createdAt']) && d.keys().hasOnly(['id','name','type','opening','openDate','createdBy','createdAt','archived','cashBalance']) && (!('cashBalance' in d) || (d.cashBalance is bool && (!d.cashBalance || !(d.type in ['credit','loan'])))) && (!('archived' in d) || d.archived is bool) && d.id == id && d.name is string && d.name.size() > 0 && d.name.size() <= 60 && d.type in ['cash','bank','investment','other','credit','loan'] && d.opening is int && d.opening >= -100000000000 && d.opening <= 100000000000 && ((d.type in ['credit','loan'] && d.opening <= 0) || (!(d.type in ['credit','loan']) && d.opening >= 0)) && d.openDate is string && d.openDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && d.createdAt is int && d.createdBy is string;
+    }
+    function accountOK(wid, aid, date) {
+      return aid is string && aid.matches('^[A-Za-z0-9_-]{1,128}$') && exists(/databases/$(database)/documents/workspaces/$(wid)/accounts/$(aid)) && get(/databases/$(database)/documents/workspaces/$(wid)/accounts/$(aid)).data.openDate <= date;
+    }
+    function activeAccount(wid, aid) {
+      return !get(/databases/$(database)/documents/workspaces/$(wid)/accounts/$(aid)).data.get('archived', false);
+    }
+    function validTx(d,id,wid) {
+      return d.keys().hasAll(['id','type','category','note','amount','account','to','date','createdBy','createdAt','updatedBy','updatedAt','rev']) && d.keys().hasOnly(['id','type','category','note','amount','account','to','date','createdBy','createdAt','updatedBy','updatedAt','rev']) && d.id == id && d.type in ['expense','income','transfer','refund','adjust'] && d.category is string && d.category.size() > 0 && d.category.size() <= 40 && d.note is string && d.note.size() <= 120 && d.amount is int && d.amount >= -100000000000 && d.amount <= 100000000000 && d.amount != 0 && (d.type == 'adjust' || d.amount > 0) && d.date is string && d.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && accountOK(wid,d.account,d.date) && (d.type == 'transfer' ? (d.to != d.account && accountOK(wid,d.to,d.date)) : d.to == '') && d.createdBy is string && d.updatedBy == request.auth.uid && d.createdAt is int && d.updatedAt is int && d.rev is int;
+    }
+    // Private per-user preferences; no ability to read other users' preferences.
+    match /users/{uid}/preferences/{wid} {
+      allow get: if signedIn() && request.auth.uid == uid && reader(ws(wid));
+      allow create, update: if signedIn() && request.auth.uid == uid && reader(ws(wid)) && request.resource.data.keys().hasOnly(['pins']) && request.resource.data.pins is list && request.resource.data.pins.size() <= 200;
+      allow list, delete: if false;
+    }
+    match /workspaces/{wid} {
+      allow get: if reader(resource.data);
+      allow list: if signedIn() && (resource.data.owner == request.auth.uid || resource.data.members[request.auth.uid] in ['editor','viewer']);
+      allow create: if signedIn() && validWorkspace(request.resource.data) && request.resource.data.owner == request.auth.uid && request.resource.data.members.size() == 0;
+      allow update: if owner(resource.data) && validWorkspace(request.resource.data) && request.resource.data.owner == resource.data.owner && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if false;
+      match /accounts/{id} {
+        allow read: if reader(ws(wid));
+        allow create: if editor(ws(wid)) && validAccount(request.resource.data,id) && request.resource.data.createdBy == request.auth.uid;
+        allow update: if editor(ws(wid)) && validAccount(request.resource.data,id) && request.resource.data.createdBy == resource.data.createdBy && request.resource.data.createdAt == resource.data.createdAt && request.resource.data.openDate <= resource.data.openDate;
+        allow delete: if false;
+      }
+      // V2.9: one revisioned goal ledger per workspace. Only a single goal may change per write.
+      // Financial balances/transactions are never modified by this collection.
+      match /goals/{docId} {
+        function goalAccount(g) {
+          let a = get(/databases/$(database)/documents/workspaces/$(wid)/accounts/$(g.account)).data;
+          return !(a.type in ['credit','loan']) && a.get('cashBalance', a.type in ['cash','bank']) == true && !a.get('archived',false);
+        }
+        function goalDate(d) { return d is string && d.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'); }
+        function goalEvent(e,g) {
+          return e is map && e.keys().hasAll(['date','delta','note']) && e.keys().hasOnly(['date','delta','note']) && goalDate(e.date) && e.date >= g.start && e.delta is int && e.delta != 0 && e.delta >= -100000000000 && e.delta <= 100000000000 && e.note is string && e.note.size() <= 60;
+        }
+        function validGoal(g,k) {
+          return g is map && g.keys().hasAll(['id','name','target','saved','mode','account','start','deadline','icon','color','archived','history']) && g.keys().hasOnly(['id','name','target','saved','mode','account','start','deadline','icon','color','archived','history','monthlyPlan']) && g.id == k && k.matches('^[A-Za-z0-9_-]{1,128}$') && g.name is string && g.name.size() > 0 && g.name.size() <= 60 && g.target is int && g.target > 0 && g.target <= 100000000000 && g.get('monthlyPlan',0) is int && g.get('monthlyPlan',0) >= 0 && g.get('monthlyPlan',0) <= 100000000000 && g.saved is int && g.saved >= 0 && g.saved <= 100000000000 && g.archived is bool && goalDate(g.start) && (g.deadline == '' || goalDate(g.deadline)) && g.icon in ['target','car','shield','plane','house','gift','wallet'] && g.color in ['#B7D5EC','#C4D9CA','#F1D3B4','#D8D0E8','#E9C3B9'] && g.history is list && g.history.size() <= 100 && ((g.mode == 'manual' && g.account == '') || (g.mode == 'linked' && g.saved == 0 && g.history.size() == 0 && g.account is string && g.account.matches('^[A-Za-z0-9_-]{1,128}$') && (g.archived || goalAccount(g))));
+        }
+        function initialGoal(g) {
+          return (g.saved == 0 && g.history.size() == 0) || (g.saved > 0 && g.history.size() == 1 && goalEvent(g.history[0],g) && g.history[0].delta == g.saved);
+        }
+        function appendGoal(g,old) {
+          let n = g.history.size();
+          return n == old.history.size()+1 && !g.archived && !old.archived && goalEvent(g.history[n-1],g) && g.history == old.history.concat([g.history[n-1]]) && g.saved == old.saved+g.history[n-1].delta;
+        }
+        function goalUpdate(g,old) {
+          return g.mode == old.mode && g.account == old.account && g.start == old.start && ((g.history == old.history && g.saved == old.saved) || appendGoal(g,old));
+        }
+        function validLedger(d) {
+          return d.keys().hasAll(['rev','items','changedId','updatedBy']) && d.keys().hasOnly(['rev','items','changedId','updatedBy']) && d.rev is int && d.rev > 0 && d.updatedBy == request.auth.uid && d.changedId is string && d.items is map && d.items.size() <= 16 && d.changedId in d.items && validGoal(d.items[d.changedId],d.changedId);
+        }
+        function updateLedger(d,old) {
+          return d.rev == old.rev+1 && d.items.diff(old.items).affectedKeys().hasOnly([d.changedId]) && (d.changedId in old.items ? goalUpdate(d.items[d.changedId],old.items[d.changedId]) : initialGoal(d.items[d.changedId]));
+        }
+        allow read: if docId == 'state' && reader(ws(wid));
+        allow create: if docId == 'state' && editor(ws(wid)) && validLedger(request.resource.data) && request.resource.data.rev == 1 && request.resource.data.items.size() == 1 && initialGoal(request.resource.data.items[request.resource.data.changedId]);
+        allow update: if docId == 'state' && editor(ws(wid)) && validLedger(request.resource.data) && updateLedger(request.resource.data,resource.data);
+        allow delete: if false;
+      }
+      match /transactions/{id} {
+        allow read: if reader(ws(wid));
+        allow create: if editor(ws(wid)) && validTx(request.resource.data,id,wid) && request.resource.data.createdBy == request.auth.uid && request.resource.data.rev == 1 && activeAccount(wid,request.resource.data.account) && (request.resource.data.type != 'transfer' || activeAccount(wid,request.resource.data.to));
+        allow update: if editor(ws(wid)) && validTx(request.resource.data,id,wid) && request.resource.data.createdBy == resource.data.createdBy && request.resource.data.createdAt == resource.data.createdAt && request.resource.data.rev == resource.data.rev + 1 && (request.resource.data.account == resource.data.account || activeAccount(wid,request.resource.data.account)) && (request.resource.data.type != 'transfer' || request.resource.data.to == resource.data.to || activeAccount(wid,request.resource.data.to));
+        allow delete: if editor(ws(wid));
+      }
+    }
+  }
+}

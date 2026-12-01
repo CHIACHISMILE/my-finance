@@ -1,26 +1,16 @@
-# MyFinance V2.9.1 測試報告
+# MyFinance V2.9.2 測試報告
 
-基準：V2.9 完整安裝包。原資料結構、Firebase Rules、reports.js、offline.js、goals.js、device-lock.js 均保留；新增 router.js，更新 index.html/CSP、sw.js、manifest.json。未操作 GitHub 或 Firebase。
+基準為 V2.9.1-full.zip。更新 index.html、period.js、recommendations.js、sw.js、manifest.json；其他財務、目標、離線、裝置鎖模組及 Rules 不變。無資料遷移、無 GitHub 或 Firebase 操作。
 
-## 已實際執行並通過
-- node tests/logic.js：39 項原財務邏輯斷言。
-- node tests/trend.js：4 項走勢斷言。
-- node tests/goals.js：21 項儲蓄目標斷言。
-- node tests/device-crypto.js：7 項合成 WebAuthn 簽章斷言。
-- node tests/router.js：22 項路由、返回位置與手勢判斷斷言。
-- python tests/layout.py：100 項，五種 viewport 的頁面寬度及彈窗檢查（含新增獨立設定頁）。
-- python tests/compact.py：55 項，五種 viewport 的既有分析切換、設定彈窗與返回。
-- python tests/goals-layout.py：65 項，五種 viewport 的日期置中、儲存鍵、目標及資產寬度；五種交易類型。
-- python tests/navigation-browser.py：26 項，月份箭頭、合成 TouchEvent 手勢、側邊選單、獨立設定頁、返回、記帳防誤觸、日期區高度及分析百分比遮蔽。
-- python tests/browser.py、extra.py、goals-browser.py、privacy-ui.py：搜尋與編輯返回、交易增刪復原、分類、長按、圖表、目標、日期切換、文字跳脫、模擬裝置鎖等操作。
-- JS 語法及 CSP hash 檢查；比較 Rules 與基準檔案相同。
+## 已執行的測試
+- Node：logic 39、trend 4、goals 21、device-crypto 7、router 22、smart-record 19，合計 112 個斷言。推薦含次數、異金額合併、同次數日期、重複 ID、本人隔離、封存及日期不相容帳戶、轉帳配對；日期含跨月跨年及延遲至首頁。
+- Chromium：layout 100、compact 55、goals-layout 65、navigation-browser 26、smart-browser 90，合計 336 個明確計數斷言。五種手機尺寸 320×568、375×667、390×844、402×874、430×932 的記帳分類皆顯示完整 12 個（圖示 34/40/46 CSS px 視高度），其餘可捲動。測試模擬 12/1 舊月份快取、補登 11/30、手動選月、跨年、草稿日期及內容保護。
+- browser.py、extra.py、goals-browser.py、privacy-ui.py 也通過操作流程；更新原長按測試，確認不存在長按複製選單，普通交易點擊仍編輯；搜尋新增精確金額及金額排序測試。總計 448 項明確計數斷言，另有上述操作測試。測試於本次開發中執行，部分舊測試在搜尋增修前執行，搜尋增修後重跑 browser、extra、layout、smart-browser。
+- 模擬環境使用 Chromium set_content、嵌入實際腳本及 localStorage shim，移除 CSP meta；實際 HTTPS CSP、Service Worker 安裝、IndexedDB、Firebase 雲端與 iPhone 原生操作尚未驗證。預覽均為假資料。
 
-以上明確計數的測試合計 339 項斷言，另有四套操作流程。測試採 Chromium set_content 及模擬 localStorage；將實際腳本嵌入並移除 CSP meta 以運行。手勢使用合成 TouchEvent，不代表 Safari 原生手勢已驗證。截圖使用本機假資料，無個人資料。
-
-## 限制與未完成驗收
-- 沒有真實 iPhone Safari/PWA、原生日期選擇器、Face ID、裝置安全區與系統返回手勢的驗收。
-- 沒有在 Firebase Emulator 或正式專案執行權限與雙裝置同步測試。規則原封保留；白名單仍依文件存在，撤權須刪除 UID 文件。未修正為 enabled 欄位判斷。
-- 未驗證實際 HTTPS CSP 執行、Service Worker 升級、IndexedDB 離線重啟；目前仍使用先前機制。
-- 路由是 App 內部導覽，不改瀏覽器歷史；帳戶與目標表單返回採保守確認，未做完整所有表單草稿保存。較矮裝置不保證一屏四排分類，但分類仍可獨立捲動。
-- 只做低風險統計呈現及現金類帳戶摘要修正；未改交易資料模型、未新增退款關聯、未移除目標數量限制、未新增雲端還原／目標離線寫入，亦未完成 V3.0 全核心重構。
-- 眼睛遮蔽僅畫面隱私，編輯、匯出、文字備註及其他間接資訊仍可能揭露金額。裝置驗證不是本機加密或 Firebase MFA。
+## 設計取捨與限制
+- 常用項目以當前有效交易推算，不另存計數；雲端僅使用目前登入者的交易。相同分類／類型／正規化備註合併，不同轉帳配對分開。付款帳戶封存或晚於選定日期的交易不列入推薦。已手動選擇的一般付款帳戶不會被推薦覆蓋。轉帳依明確點選的項目帶入配對帳戶。分類排序仍沿用 V2.9.1 的 30 日加權及釘選。
+- 月份在新啟動時重置為當月，執行期間跨月後第一次回首頁更新；非首頁不強制重設正在使用的分析、搜尋或草稿。使用原來的 App 內導覽，未重新設計瀏覽器歷史。
+- 不增加快速記帳頁、更多分類按鈕、長按退款／複製／儲存；正常點擊與原本退款類型保留。極矮 viewport 或鍵盤彈出時不保證 12 個完整可見，分類區可捲動。
+- 未實作先前提議的每日摘要展開、最近搜尋紀錄、首頁長清單分批載入、持久化分析偏好、額外目標提示與全部隱私遮蔽稽核、更新提示或同步核心重構。既有防重複提交及失敗保留表單機制保留，未宣稱真實雲端驗證。
+- Rules 保持不變（白名單仍依 UID 文件存在判斷；撤銷需刪除文件）。本機快取未額外加密，裝置驗證為選用畫面鎖。仍須使用實機及 Firebase 測試專案驗收離線、權限、雙人同步及 Face ID。
