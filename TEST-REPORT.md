@@ -1,16 +1,14 @@
-# MyFinance V2.9.2 測試報告
+# MyFinance V2.9.3 測試報告
 
-基準為 V2.9.1-full.zip。更新 index.html、period.js、recommendations.js、sw.js、manifest.json；其他財務、目標、離線、裝置鎖模組及 Rules 不變。無資料遷移、無 GitHub 或 Firebase 操作。
+基準：V2.9.2 完整安裝包。修改 index.html、sw.js、manifest.json，重新計算 CSP inline script SHA-256，Rules 與資料模型不變。未操作 GitHub 或 Firebase。
 
-## 已執行的測試
-- Node：logic 39、trend 4、goals 21、device-crypto 7、router 22、smart-record 19，合計 112 個斷言。推薦含次數、異金額合併、同次數日期、重複 ID、本人隔離、封存及日期不相容帳戶、轉帳配對；日期含跨月跨年及延遲至首頁。
-- Chromium：layout 100、compact 55、goals-layout 65、navigation-browser 26、smart-browser 90，合計 336 個明確計數斷言。五種手機尺寸 320×568、375×667、390×844、402×874、430×932 的記帳分類皆顯示完整 12 個（圖示 34/40/46 CSS px 視高度），其餘可捲動。測試模擬 12/1 舊月份快取、補登 11/30、手動選月、跨年、草稿日期及內容保護。
-- browser.py、extra.py、goals-browser.py、privacy-ui.py 也通過操作流程；更新原長按測試，確認不存在長按複製選單，普通交易點擊仍編輯；搜尋新增精確金額及金額排序測試。總計 448 項明確計數斷言，另有上述操作測試。測試於本次開發中執行，部分舊測試在搜尋增修前執行，搜尋增修後重跑 browser、extra、layout、smart-browser。
-- 模擬環境使用 Chromium set_content、嵌入實際腳本及 localStorage shim，移除 CSP meta；實際 HTTPS CSP、Service Worker 安裝、IndexedDB、Firebase 雲端與 iPhone 原生操作尚未驗證。預覽均為假資料。
+## 本次實際執行
+- Node：logic 39、trend 4、goals 21、device-crypto 7、router 22、smart-record 19，共 112 項。
+- Chromium：smart-browser 90（含補登上月後返回該月，五種尺寸）、swipe-delete 22（斜滑不誤觸、揭露、收起、僅一列展開、取消刪除、確認刪除、本機復原、原編輯刪除、搜尋保留條件）、navigation-browser 26、layout 100。共 238 項瀏覽器斷言。
+- browser.py、extra.py 原有操作流程亦通過，包括搜尋、圖表、分類、CRUD、復原及長按不觸發複製。
+- 合計 350 項明確計數斷言，另有上述操作測試。JavaScript 語法檢查通過；Rules 與 V2.9.2 ZIP 逐位元組相同。
 
-## 設計取捨與限制
-- 常用項目以當前有效交易推算，不另存計數；雲端僅使用目前登入者的交易。相同分類／類型／正規化備註合併，不同轉帳配對分開。付款帳戶封存或晚於選定日期的交易不列入推薦。已手動選擇的一般付款帳戶不會被推薦覆蓋。轉帳依明確點選的項目帶入配對帳戶。分類排序仍沿用 V2.9.1 的 30 日加權及釘選。
-- 月份在新啟動時重置為當月，執行期間跨月後第一次回首頁更新；非首頁不強制重設正在使用的分析、搜尋或草稿。使用原來的 App 內導覽，未重新設計瀏覽器歷史。
-- 不增加快速記帳頁、更多分類按鈕、長按退款／複製／儲存；正常點擊與原本退款類型保留。極矮 viewport 或鍵盤彈出時不保證 12 個完整可見，分類區可捲動。
-- 未實作先前提議的每日摘要展開、最近搜尋紀錄、首頁長清單分批載入、持久化分析偏好、額外目標提示與全部隱私遮蔽稽核、更新提示或同步核心重構。既有防重複提交及失敗保留表單機制保留，未宣稱真實雲端驗證。
-- Rules 保持不變（白名單仍依 UID 文件存在判斷；撤銷需刪除文件）。本機快取未額外加密，裝置驗證為選用畫面鎖。仍須使用實機及 Firebase 測試專案驗收離線、權限、雙人同步及 Face ID。
+## 行為及限制
+- 首頁儲存成功後切換至該交易月份，重新啟動仍預設當月；搜尋或分析編輯後返回原頁。跨月時不覆蓋草稿。
+- 左滑僅揭露刪除按鈕，必須點擊並確認。無長按、無全滑刪除。交易清單支援左滑，Raw Data 表格仍由編輯入口刪除。僅具編輯權限時顯示入口；雲端仍沿用原佇列及版本檢查，本機保留短時間復原。
+- Chromium 使用 set_content、localStorage shim、合成觸控事件，移除 CSP meta 進行測試。未執行真實 iPhone 手勢、Firebase 權限及雙人同步、IndexedDB 離線重啟或 Service Worker 更新驗收；未重新執行所有舊版介面測試。預覽為測試資料。
