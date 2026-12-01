@@ -1,9 +1,9 @@
-# MyFinance 2.9 — Savings Goals / Date Navigation
+# MyFinance 2.9.1 — Navigation & Compact Recording
 
 極簡藍杏色 PWA，支援本機記帳、Firebase 多人共享、現金流與資產分析、離線快取、搜尋與備份。以 MIT License 授權自有原始碼（第三方依賴仍依其原有授權）。授權文字中的著作權人暫用 MyFinance contributors，發布前請按你的權利歸屬改為 GitHub 暱稱或其他適當名稱。
 
 ## 安裝
-在自己的 GitHub Pages 上部署 `index.html`, `offline.js`, `reports.js`, `goals.js`, `device-lock.js`, `sw.js`, `manifest.json`, `icon.png`，以 HTTPS 開啟。也可以使用本機模式，不需設定 Firebase。每個雲端使用者群組應自行建立 Firebase 專案；本專案不附任何私人的 Firebase 設定、UID 或財務資料。
+在自己的 GitHub Pages 上部署 `index.html`, `offline.js`, `reports.js`, `goals.js`, `router.js`, `device-lock.js`, `sw.js`, `manifest.json`, `icon.png`，以 HTTPS 開啟。也可以使用本機模式，不需設定 Firebase。每個雲端使用者群組應自行建立 Firebase 專案；本專案不附任何私人的 Firebase 設定、UID 或財務資料。
 
 雲端：Firebase Console 啟用 Google 登入，建立 Firestore，將自己的 Web App config 貼入 App 設定（保存在當前瀏覽器，非 GitHub），使用標準 `PROJECT_ID.firebaseapp.com` authDomain，授權自己部署的網域。其他手機貼同一份設定即可共享自己的專案。新使用者先登入取得 UID，由專案管理者建立 `allowedUsers/{UID}` 文件（例如 `enabled: true`，Boolean；**規則只看文件是否存在，不看欄位值**），再發布 `firestore.rules`。既有專案先建立白名單，再換規則。詳細步驟見使用手冊。不得使用他人的 Firebase 專案或資料庫。
 
@@ -20,3 +20,12 @@
 雲端目標使用每帳本 `workspaces/{wid}/goals/state` 與 revision transaction；必須連線且一般交易已同步才可新增或修改。離線可查看已下載目標，純本機模式可離線修改。多人同時變更目標時舊版本拒絕寫入；一般交易可能使資金不足，不保證實際銀行資金，且伺服器規則不是完整的現金餘額運算器。JSON 備份含目標資料（若已載入）；舊 JSON 可在本機還原。CSV 可分別匯出目標紀錄。
 
 升級：先同步備份，在測試 Firebase 專案發布並驗證新 Rules，再發布正式 Rules；既有 `allowedUsers` 不需重建，`workspaces` 不需手動新增子集合。部署更新包中的八個執行檔（含新增 goals.js）。請勿刪除原有資料或瀏覽器儲存。新版規則未在 Firebase Emulator 或正式雲端驗證；請勿跳過驗收。
+
+## V2.9.1（導覽及排版修正）
+本版以 V2.9 完整包為基準，保留資料格式及原有 Rules（逐位元相同）。V2.9 使用者不用再次發布規則、重新建白名單、登入或設定 Firebase。先同步備份；更新 `index.html`、新增 `router.js`、更新 `sw.js`、`manifest.json`。部署時可直接將 update ZIP 解壓後上傳根目錄。其他程式模組不變。上文的 Rules 更新步驟僅適用從 2.8.1 或更早升級至 2.9 的情況。
+
+- 首頁月份改用左右箭頭，全部時間以現金餘額摘要取代易誤解的圓環；帳本仍明確點選切換。從畫面左側內緣（約 18–42 CSS px）水平右滑開啟選單／返回，選單左滑關閉。可於顯示與偏好停用手勢。避免輸入欄、鍵盤、圖表及橫向捲動區觸發。
+- 新增 router.js，管理 App 內部頁面返回與 scrollY；帳號、成員、同步、備份、安全、偏好、Firebase 及關於各自獨立頁面。不是 Safari browser history 的重構。退出未儲存交易需確認。帳戶／目標表單返回另有保守的確認提示。
+- 一般交易帳戶與日期並排，日期顯示月日及星期（跨年補年份），保留原生日期選擇器；「日期回到今天」放在記帳更多選單，轉帳保留緊湊雙列。小螢幕依可用高度只捲動分類區，不能保證所有裝置都同時顯示 16 個分類。
+- 首頁標示現金流入／流出；月結餘公式不變。資產現金類帳戶摘要統一使用 MFReports.liquid，另列信用卡未償還額（非帳單應繳額）。金額遮蔽同時隱藏圖表比例及前期比較的數值；輸入、匯出與備註仍可能顯示私人資料。
+- 核心同步、目標資料遷移、退款關聯、雲端還原及完整財務引擎重構留待 V3.0 或後續。不宣稱已完成雲端或 iOS 實機驗收。
