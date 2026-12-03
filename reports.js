@@ -30,21 +30,45 @@ function budgetFlow(t,accounts){
  else if(t.type==='refund')o=-t.amount;
  else if(t.type==='income'){if(liquid(a)||a.type==='credit')i=t.amount;}
  else if(t.type==='transfer'&&b&&a.id!==b.id){
-  if(b.type==='credit'||a.type==='credit'&&liquid(b)){/* card settlement / cash advance: no second charge */}
+  if(b.type==='credit'||['credit','loan'].includes(a.type)&&liquid(b)){/* card settlement / cash advance: no second charge */}
   else if(b.type==='investment'&&a.type!=='investment'&&(liquid(a)||a.type==='credit'||a.type==='loan')){o=t.amount;c='投資';}
   else if(liquid(a)&&!liquid(b)){o=t.amount;c=b.type==='loan'?'貸款還款':'其他資產轉入';}
-  else if(!liquid(a)&&liquid(b)){i=t.amount;c=a.type==='investment'?'投資提領':a.type==='loan'?'借款':'其他資產提領';}
+  else if(!liquid(a)&&liquid(b)){/* Returning existing assets is not newly earned monthly income. */c=a.type==='investment'?'投資提領':a.type==='loan'?'借款':'其他資產提領';}
  }
  return {in:i,out:o,category:c};
 }
 function budgetSummary(rows,accounts){return rows.reduce((s,t)=>{const f=budgetFlow(t,accounts);s.in+=f.in;s.out+=f.out;return s;},{in:0,out:0});}
 function creditDebt(accounts,balances){return accounts.reduce((n,a)=>n+(a.type==='credit'?Math.max(0,-(balances[a.id]||0)):0),0);}
-function availablePosition(accounts,balances){return cashPosition(accounts,balances)-creditDebt(accounts,balances);}
+// Reserve identifiable cash borrowing; existing loan opening balances alone cannot identify borrowed cash.
+function loanReserve(rows,accounts,date,balances){
+ const byId=new Map(accounts.map(a=>[a.id,a])), reserve=new Map();
+ const ordered=rows.filter(t=>t.date<=date).slice().sort((a,b)=>a.date.localeCompare(b.date)||(a.createdAt||0)-(b.createdAt||0)||String(a.id||'').localeCompare(String(b.id||'')));
+ for(const t of ordered){if(t.type!=='transfer')continue;const a=byId.get(t.account),b=byId.get(t.to);if(!a||!b)continue;
+  if(a.type==='loan'&&(liquid(b)||b.type==='credit'))reserve.set(a.id,(reserve.get(a.id)||0)+t.amount);
+  if(b.type==='loan'){const released=Math.min(t.amount,reserve.get(b.id)||0);reserve.set(b.id,(reserve.get(b.id)||0)-released);if(a.type==='loan'&&a.id!==b.id)reserve.set(a.id,(reserve.get(a.id)||0)+released);}
+ }
+ return [...reserve].reduce((n,[id,v])=>n+Math.min(v,Math.max(0,-(balances[id]||0))),0);
+}
+function availablePosition(accounts,balances,rows=[],date='9999-12-31'){return cashPosition(accounts,balances)-creditDebt(accounts,balances)-loanReserve(rows,accounts,date,balances);}
 function budgetPeriod(rows,accounts,range,today,balanceAt){
- const cash=cashPeriod(rows,accounts,range,today,balanceAt),f=budgetSummary(rangeFilter(rows,{from:range.from,to:cash.end}),accounts),b=balanceAt(cash.end),debt=creditDebt(accounts,b);
- return {...cash,...f,net:f.in-f.out,cashClosing:cash.closing,creditDebt:debt,closing:availablePosition(accounts,b)};
+ const cash=cashPeriod(rows,accounts,range,today,balanceAt),selected=rangeFilter(rows,{from:range.from,to:cash.end}),f=budgetSummary(selected,accounts),b=balanceAt(cash.end),debt=creditDebt(accounts,b),reserve=loanReserve(rows,accounts,cash.end,b);
+ const previous=range.from?new Date(Date.parse(range.from+'T00:00:00Z')-86400000).toISOString().slice(0,10):'';
+ const opening=previous?availablePosition(accounts,balanceAt(previous),rows,previous):0;
+ const closing=availablePosition(accounts,b,rows,cash.end),earned=selected.filter(t=>t.type==='income').reduce((n,t)=>n+budgetFlow(t,accounts).in,0);
+ return {...cash,...f,available:true,opening,earned,returned:f.in-earned,net:f.in-f.out,cashClosing:cash.closing,creditDebt:debt,loanReserve:reserve,closing,other:closing-opening-f.in+f.out};
+}
+// Statement dates are a suggested selection, not bank posting dates. Only confirmed missing charges become a draft.
+function cardCheck(rows,account,from,to,today,statement,recordedOverride=null){
+ if(!account||account.type!=='credit'||account.archived||!/^\d{4}-\d{2}-\d{2}$/.test(from)||!/^\d{4}-\d{2}-\d{2}$/.test(to)||from>to||to>today||from<account.openDate)throw Error('請確認信用卡與帳單期間');
+ if(!Number.isSafeInteger(statement)||statement<0)throw Error('請輸入有效的帳單金額');
+ const net=rs=>rs.reduce((n,t)=>n+(t.type==='expense'?t.amount:t.type==='refund'?-t.amount:0),0);
+ const card=rows.filter(t=>t.account===account.id&&t.date<=today),matched=net(rangeFilter(card,{from,to})),later=net(card.filter(t=>t.date>to));
+ const recorded=recordedOverride===null?matched:recordedOverride;
+ if(!Number.isSafeInteger(recorded))throw Error('請輸入有效的同期已記錄金額');
+ const marker='帳單補登 '+to,duplicate=card.some(t=>t.type==='expense'&&t.note===marker);
+ return {matched,recorded,later,difference:statement-recorded,marker,duplicate};
 }
 function budgetRing(balance,out,income){if(out<0||income<0)return {base:'#b7d5ec',part:'#f1d3b4',percent:0,deficit:balance<0,empty:false};return cashRing(balance,out);}
-function trend(rows,accounts,first,end,unit,all,balanceAt,mode="cash"){if(first>end)return [];const bucket=d=>unit==='day'?d:unit==='month'?d.slice(0,7):d.slice(0,4),map=new Map();for(const t of rows){if(t.date<first||t.date>end)continue;const k=bucket(t.date),f=(mode==='budget'?budgetFlow:flow)(t,accounts),b=map.get(k)||{in:0,out:0};b.in+=f.in;b.out-=f.out;map.set(k,b)}const out=[];let d=new Date(first+'T00:00:00Z'),acc=0;while(d.toISOString().slice(0,10)<=end){const key=bucket(d.toISOString().slice(0,10)),next=new Date(d);if(unit==='day')next.setUTCDate(next.getUTCDate()+1);else if(unit==='month'){next.setUTCDate(1);next.setUTCMonth(next.getUTCMonth()+1)}else{next.setUTCMonth(0,1);next.setUTCFullYear(next.getUTCFullYear()+1)}const close=new Date(next-86400000).toISOString().slice(0,10),b=map.get(key)||{in:0,out:0},net=b.in+b.out;acc+=net;out.push({key,...b,net,acc:all?(mode==='budget'?availablePosition:cashPosition)(accounts,balanceAt(close<end?close:end)):acc});d=next;}return out;}
-root.MFReports={budgetFlow,budgetSummary,creditDebt,availablePosition,budgetPeriod,budgetRing,trend,flow,summarize,rangeFilter,investment,liquid,cashPosition,cashPeriod,cashRing,displayBalance,consumption};if(typeof module!=='undefined')module.exports=root.MFReports;
+function trend(rows,accounts,first,end,unit,all,balanceAt,mode="cash"){if(first>end)return [];const bucket=d=>unit==='day'?d:unit==='month'?d.slice(0,7):d.slice(0,4),map=new Map();for(const t of rows){if(t.date<first||t.date>end)continue;const k=bucket(t.date),f=(mode==='budget'?budgetFlow:flow)(t,accounts),b=map.get(k)||{in:0,out:0};b.in+=f.in;b.out-=f.out;map.set(k,b)}const out=[];let d=new Date(first+'T00:00:00Z'),acc=0;while(d.toISOString().slice(0,10)<=end){const key=bucket(d.toISOString().slice(0,10)),next=new Date(d);if(unit==='day')next.setUTCDate(next.getUTCDate()+1);else if(unit==='month'){next.setUTCDate(1);next.setUTCMonth(next.getUTCMonth()+1)}else{next.setUTCMonth(0,1);next.setUTCFullYear(next.getUTCFullYear()+1)}const close=new Date(next-86400000).toISOString().slice(0,10),b=map.get(key)||{in:0,out:0},net=b.in+b.out;acc+=net;out.push({key,...b,net,acc:all?(mode==='budget'?availablePosition(accounts,balanceAt(close<end?close:end),rows,close<end?close:end):cashPosition(accounts,balanceAt(close<end?close:end))):acc});d=next;}return out;}
+root.MFReports={loanReserve,cardCheck,budgetFlow,budgetSummary,creditDebt,availablePosition,budgetPeriod,budgetRing,trend,flow,summarize,rangeFilter,investment,liquid,cashPosition,cashPeriod,cashRing,displayBalance,consumption};if(typeof module!=='undefined')module.exports=root.MFReports;
 })(globalThis);
