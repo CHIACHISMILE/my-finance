@@ -50,7 +50,8 @@ root.MFCredit={cycle,plan,paired,parse,marker,validDate};if(typeof module!=='und
   const candidates=rows.filter(t=>!used.has(t.id)&&t.date<=to&&(t.date>through||prev.has(t.id))&&t.account===a.id&&['expense','refund'].includes(t.type)&&!C.paired(t)&&!/^rsg-/.test(t.id));
   if(hold.some(k=>!candidates.some(t=>t.id===k)))throw Error('交易已變更，請重開結算');
   const paidBefore=rows.filter(t=>t.type==='transfer'&&t.to===a.id&&!C.parse(t)&&!/^rsp-/.test(t.id)&&t.date>=to);
-  let debt=-a.opening,future=0;
+  // The unbilled opening balance is reserved until the first subsequent statement.
+  let debt=-a.opening,future=a.profile42?.first===to?(a.profile42.later||0):0;
   const later=[];
   for(const t of rows){
    const v=change(t,a.id);debt+=v;
